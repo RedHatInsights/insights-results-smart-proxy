@@ -1249,6 +1249,112 @@ func TestHTTPServer_GetSingleClusterInfoClusterNotFound(t *testing.T) {
 	}, testTimeout)
 }
 
+func TestHTTPServer_DashedRequestID(t *testing.T) {
+	helpers.RunTestWithTimeout(t, func(tt testing.TB) {
+		defer helpers.CleanAfterGock(t)
+
+		const requestID = "32ce355f-c9d0-4c70-aec2-fa6d4e4aaa52"
+		redisClient, redisServer := helpers.GetMockRedis()
+		testServer := helpers.CreateHTTPServer(&helpers.DefaultServerConfig, nil, nil, &redisClient, nil, nil, nil, nil)
+
+		// Listing and subsequent lookups must use the same ID, including hyphens.
+		requestKey := fmt.Sprintf(services.RequestIDCheck, testdata.OrgID, testdata.ClusterName, requestID)
+		reportKey := fmt.Sprintf(services.SimplifiedReportKey, testdata.OrgID, testdata.ClusterName, requestID)
+		scanPattern := fmt.Sprintf(services.RequestIDsScanPattern, testdata.OrgID, testdata.ClusterName)
+		redisServer.ExpectScan(0, scanPattern, services.ScanBatchCount).SetVal([]string{requestKey}, 0)
+		redisServer.ExpectHMGet(
+			reportKey, services.RequestIDFieldName, services.ReceivedTimestampFieldName, services.ProcessedTimestampFieldName,
+		).SetVal([]interface{}{requestID, receivedTimestampTest, processedTimestampTest})
+
+		listResponse := fmt.Sprintf(`{
+			"cluster":"%v", "status":"ok",
+			"requests":[{"requestID":"%v", "valid":true, "received":"%v", "processed":"%v"}]
+		}`, testdata.ClusterName, requestID, receivedTimestampTest, processedTimestampTest)
+
+		iou_helpers.AssertAPIRequest(t, testServer, serverConfigXRH.APIv2Prefix,
+			&helpers.APIRequest{
+				Method:       http.MethodGet,
+				Endpoint:     server.ListAllRequestIDs,
+				EndpointArgs: []interface{}{testdata.ClusterName},
+				XRHIdentity:  goodXRHAuthToken,
+			}, &helpers.APIResponse{
+				StatusCode: http.StatusOK,
+				Body:       listResponse,
+			},
+		)
+
+		redisServer.ExpectExists(requestKey).SetVal(1)
+		iou_helpers.AssertAPIRequest(t, testServer, serverConfigXRH.APIv2Prefix,
+			&helpers.APIRequest{
+				Method:       http.MethodGet,
+				Endpoint:     server.StatusOfRequestID,
+				EndpointArgs: []interface{}{testdata.ClusterName, requestID},
+				XRHIdentity:  goodXRHAuthToken,
+			}, &helpers.APIResponse{
+				StatusCode: http.StatusOK,
+				Body:       fmt.Sprintf(`{"cluster":"%v","requestID":"%v","status":"processed"}`, testdata.ClusterName, requestID),
+			},
+		)
+
+		redisServer.ExpectHMGet(
+			reportKey, services.RequestIDFieldName, services.ReceivedTimestampFieldName, services.ProcessedTimestampFieldName,
+		).SetVal([]interface{}{requestID, receivedTimestampTest, processedTimestampTest})
+		iou_helpers.AssertAPIRequest(t, testServer, serverConfigXRH.APIv2Prefix,
+			&helpers.APIRequest{
+				Method:       http.MethodPost,
+				Endpoint:     server.ListAllRequestIDs,
+				EndpointArgs: []interface{}{testdata.ClusterName},
+				XRHIdentity:  goodXRHAuthToken,
+				Body:         []byte(fmt.Sprintf(`["%s"]`, requestID)),
+			}, &helpers.APIResponse{
+				StatusCode: http.StatusOK,
+				Body:       listResponse,
+			},
+		)
+
+		assert.NoError(t, loadMockRuleContentDir(&testdata.RuleContentDirectory3Rules))
+		redisServer.ExpectHMGet(
+			reportKey, services.RequestIDFieldName, services.RuleHitsFieldName,
+		).SetVal([]interface{}{requestID, ""})
+		helpers.GockExpectAPIRequest(t, helpers.DefaultServicesConfig.AggregatorBaseEndpoint,
+			&helpers.APIRequest{
+				Method:       http.MethodGet,
+				Endpoint:     ira_server.ListOfDisabledRulesSystemWide,
+				EndpointArgs: []interface{}{testdata.OrgID},
+			}, &helpers.APIResponse{
+				StatusCode: http.StatusOK,
+				Body:       ResponseNoRulesDisabledSystemWide,
+			},
+		)
+		clusterBody, err := json.Marshal([]types.ClusterName{testdata.ClusterName})
+		assert.NoError(t, err)
+		helpers.GockExpectAPIRequest(t, helpers.DefaultServicesConfig.AggregatorBaseEndpoint,
+			&helpers.APIRequest{
+				Method:       http.MethodPost,
+				Endpoint:     ira_server.ListOfDisabledRulesForClusters,
+				EndpointArgs: []interface{}{testdata.OrgID},
+				Body:         clusterBody,
+			}, &helpers.APIResponse{
+				StatusCode: http.StatusOK,
+				Body:       `{"rules":[],"status":"ok"}`,
+			},
+		)
+		iou_helpers.AssertAPIRequest(t, testServer, serverConfigXRH.APIv2Prefix,
+			&helpers.APIRequest{
+				Method:       http.MethodGet,
+				Endpoint:     server.RuleHitsForRequestID,
+				EndpointArgs: []interface{}{testdata.ClusterName, requestID},
+				XRHIdentity:  goodXRHAuthToken,
+			}, &helpers.APIResponse{
+				StatusCode: http.StatusOK,
+				Body:       fmt.Sprintf(`{"cluster":"%v","requestID":"%v","status":"processed","report":[]}`, testdata.ClusterName, requestID),
+			},
+		)
+
+		helpers.RedisExpectationsMet(t, redisServer)
+	}, testTimeout)
+}
+
 func TestHTTPServer_GetRequestStatusForCluster_RedisNil(t *testing.T) {
 	helpers.RunTestWithTimeout(t, func(tt testing.TB) {
 		defer helpers.CleanAfterGock(t)
