@@ -199,10 +199,10 @@ func readUserAgentHeaderProduct(request *http.Request) (userAgentProduct string)
 	return
 }
 
-// ValidateRequestID checks that the request ID has proper format.
-// Converted request ID is returned if everything is okay, otherwise an error is returned.
+// ValidateRequestID accepts legacy alphanumeric IDs and dashed UUIDs from the HCC gateway.
+// The request ID is returned unchanged so it matches the ID stored in Redis.
 func ValidateRequestID(requestID string) (types.RequestID, error) {
-	IDValidator := regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+	IDValidator := regexp.MustCompile(`^([a-zA-Z0-9]+|[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})$`)
 
 	if !IDValidator.MatchString(requestID) {
 		message := fmt.Sprintf("invalid request ID: '%s'", requestID)
