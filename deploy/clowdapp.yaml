@@ -60,58 +60,8 @@ objects:
             enabled: true
         podSpec:
           env:
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__ADDRESS
-              value: ":8000"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__API_DBG_PREFIX
-              value: "${IRSP_API_DBG_PREFIX}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__API_V1_PREFIX
-              value: "${IRSP_API_V1_PREFIX}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__API_V1_SPEC_FILE
-              value: "/openapi/v1/openapi.json"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__API_V2_PREFIX
-              value: "${IRSP_API_V2_PREFIX}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__API_V2_SPEC_FILE
-              value: "/openapi/v2/openapi.json"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__DEBUG
-              value: "${DEBUG}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__AUTH
-              value: "${AUTH}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__AUTH_TYPE
-              value: "xrh"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__ENABLE_INTERNAL_RULES_ORGANIZATIONS
-              value: "${IRSP_ENABLE_INTERNAL_ORGANIZATIONS}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__ORG_CLUSTERS_FALLBACK
-              value: "${ORG_CLUSTERS_FALLBACK}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVER__USE_RBAC
-              value: "${USE_RBAC}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVICES__AGGREGATOR
-              value: ${INSIGHTS_RESULTS_AGGREGATOR_SERVICE_URL}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVICES__CONTENT
-              value: ${INSIGHTS_CONTENT_SERVICE_URL}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVICES__GROUPS_POLL_TIME
-              value: ${INSIGHTS_CONTENT_SERVICE_POLL_TIME}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVICES__UPGRADE_RISKS_PREDICTION
-              value: ${INSIGHTS_DATA_ENGINEERING_URL}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SERVICES__RENDERER
-              value: ${TEMPLATE_RENDERER_URL}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__REDIS__DATABASE
-              value: ${INSIGHTS_REDIS_DATABASE}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__REDIS__TIMEOUT_SECONDS
-              value: ${INSIGHTS_REDIS_TIMEOUT_SECONDS}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__RBAC__URL
-              value: "${RBAC_SERVER_URL}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__RBAC__ENFORCE
-              value: "${ENFORCE_RBAC}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SETUP__INTERNAL_RULES_ORGANIZATIONS_CSV_FILE
-              value: "${IRSP_INTERNAL_RULES_ORGANIZATIONS_CSV_FILE}"
-            - name: INSIGHTS_RESULTS_SMART_PROXY__LOGGING__LOGGING_TO_CLOUD_WATCH_ENABLED
-              value: ${LOGGING_TO_CLOUD_WATCH_ENABLED}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__LOGGING__LOG_LEVEL
-              value: ${LOG_LEVEL}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__LOGGING__LOGGING_TO_SENTRY_ENABLED
-              value: ${SENTRY_ENABLED}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__CLOUDWATCH__DEBUG
-              value: ${CLOUDWATCH_DEBUG}
+            - name: INSIGHTS_RESULTS_SMART_PROXY_CONFIG_FILE
+              value: /data/config.toml
             - name: INSIGHTS_RESULTS_SMART_PROXY__CLOUDWATCH__AWS_REGION
               valueFrom:
                 secretKeyRef:
@@ -136,18 +86,12 @@ objects:
                   name: cloudwatch
                   key: aws_secret_access_key
                   optional: true
-            - name: INSIGHTS_RESULTS_SMART_PROXY__LOGGING__LOGGING_TO_SENTRY_ENABLED
-              value: ${SENTRY_ENABLED}
             - name: INSIGHTS_RESULTS_SMART_PROXY__SENTRY__DSN
               valueFrom:
                 secretKeyRef:
                   key: dsn
                   name: insights-results-smart-proxy-dsn
                   optional: true
-            - name: INSIGHTS_RESULTS_SMART_PROXY__SENTRY__ENVIRONMENT
-              value: ${ENV_NAME}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__AMSCLIENT__URL
-              value: ${AMS_API_URL}
             - name: INSIGHTS_RESULTS_SMART_PROXY__AMSCLIENT__CLIENT_ID
               valueFrom:
                 secretKeyRef:
@@ -160,10 +104,6 @@ objects:
                   name: ams-client-auth
                   key: amsclient_secret
                   optional: true
-            - name: INSIGHTS_RESULTS_SMART_PROXY__AMSCLIENT__PAGE_SIZE
-              value: ${AMS_API_PAGESIZE}
-            - name: INSIGHTS_RESULTS_SMART_PROXY__AMSCLIENT__CLUSTER_LIST_CACHING
-              value: ${AMS_API_CLUSTER_LIST_CACHING}
             - name: INSIGHTS_RESULTS_SMART_PROXY__AMSCLIENT__TOKEN
               valueFrom:
                 secretKeyRef:
@@ -202,11 +142,81 @@ objects:
           - mountPath: /internal-rules-organizations
             name: internal-rules-organizations
             readOnly: true
+          - mountPath: /data
+            name: smart-proxy-config
           volumes:
           - name: internal-rules-organizations
             secret:
               secretName: internal-rules-organizations
               optional: true
+          - name: smart-proxy-config
+            configMap:
+              name: ccx-smart-proxy-config-map
+
+- kind: ConfigMap
+  apiVersion: v1
+  metadata:
+    name: ccx-smart-proxy-config-map
+    labels:
+      app: ccx-smart-proxy
+  data:
+    config.toml: |-
+      [server]
+      address = ":8000"
+      api_dbg_prefix = "${IRSP_API_DBG_PREFIX}"
+      api_v1_prefix = "${IRSP_API_V1_PREFIX}"
+      api_v2_prefix = "${IRSP_API_V2_PREFIX}"
+      api_v1_spec_file = "/openapi/v1/openapi.json"
+      api_v2_spec_file = "/openapi/v2/openapi.json"
+      debug = ${DEBUG}
+      auth = ${AUTH}
+      auth_type = "xrh"
+      enable_internal_rules_organizations = ${IRSP_ENABLE_INTERNAL_ORGANIZATIONS}
+      org_clusters_fallback = ${ORG_CLUSTERS_FALLBACK}
+      use_rbac = ${USE_RBAC}
+
+      [services]
+      aggregator = "${INSIGHTS_RESULTS_AGGREGATOR_SERVICE_URL}"
+      content = "${INSIGHTS_CONTENT_SERVICE_URL}"
+      groups_poll_time = "${INSIGHTS_CONTENT_SERVICE_POLL_TIME}"
+      upgrade_risks_prediction = "${INSIGHTS_DATA_ENGINEERING_URL}"
+      renderer = "${TEMPLATE_RENDERER_URL}"
+
+      [setup]
+      internal_rules_organizations_csv_file = "${IRSP_INTERNAL_RULES_ORGANIZATIONS_CSV_FILE}"
+
+      [redis]
+      database = ${INSIGHTS_REDIS_DATABASE}
+      timeout_seconds = ${INSIGHTS_REDIS_TIMEOUT_SECONDS}
+
+      [rbac]
+      url = "${RBAC_SERVER_URL}"
+      enforce = ${ENFORCE_RBAC}
+
+      [amsclient]
+      url = "${AMS_API_URL}"
+      client_id = ""
+      client_secret = ""
+      page_size = ${AMS_API_PAGESIZE}
+      cluster_list_caching = ${AMS_API_CLUSTER_LIST_CACHING}
+      token = ""
+
+      [logging]
+      logging_to_cloud_watch_enabled = ${LOGGING_TO_CLOUD_WATCH_ENABLED}
+      log_level = "${LOG_LEVEL}"
+      logging_to_sentry_enabled = ${SENTRY_ENABLED}
+
+      [cloudwatch]
+      debug = ${CLOUDWATCH_DEBUG}
+      aws_region = ""
+      log_group = ""
+      aws_access_id = ""
+      aws_secret_key = ""
+
+      [sentry]
+      dsn = ""
+      environment = "${ENV_NAME}"
+
 - kind: Service
   apiVersion: v1
   metadata:
